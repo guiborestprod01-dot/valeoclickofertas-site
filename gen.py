@@ -23,6 +23,12 @@ SITE = "https://valeoclickofertas.com.br"
 TG = "https://t.me/valeoclickofertas"
 MATT = "matt_word=gprado19&matt_tool=99482770"
 BR = dt.timezone(dt.timedelta(hours=-4))  # Cuiabá
+PIXEL_ID = "1061686699562571"  # conjunto de dados "Vale o Click Site" (empresa Valeoclick), criado em 25/12/2026
+PIXEL = ("<!-- Meta Pixel -->\n<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?"
+         "n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';"
+         "n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}"
+         "(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','" + PIXEL_ID + "');fbq('track','PageView');</script>\n"
+         '<noscript><img height="1" width="1" style="display:none" alt="" src="https://www.facebook.com/tr?id=' + PIXEL_ID + '&ev=PageView&noscript=1"></noscript>\n<!-- /Meta Pixel -->')
 OUT = os.path.dirname(os.path.abspath(__file__))
 
 # slug, título (h1), título da aba, descrição, introdução, filtro
@@ -162,7 +168,7 @@ LOGO = '<svg width="22" height="22" viewBox="0 0 40 40"><path d="M7 20 15 11h17a
 HIT = """<script>
 (()=>{const A="https://pgxhfrkiitninpepppvb.supabase.co/rest/v1/rpc/voc_vitrine_hit",K="%s";
 const h=(n,k)=>{try{fetch(A,{method:"POST",keepalive:true,headers:{"Content-Type":"application/json",apikey:K,Authorization:"Bearer "+K},body:JSON.stringify({p_n:n,p_kind:k})})}catch(_){}};
-h(0,"visita");document.addEventListener("click",e=>{const a=e.target.closest&&e.target.closest("a.card");if(a)h(Number(a.dataset.n)||0,"clique")});})();
+h(0,"visita");document.addEventListener("click",e=>{const a=e.target.closest&&e.target.closest("a.card");if(a){h(Number(a.dataset.n)||0,"clique");try{fbq("trackCustom","CliqueLoja")}catch(_){}}});})();
 </script>""" % KEY
 
 
@@ -185,6 +191,7 @@ def pagina(slug, h1, titulo, desc, corpo, agora, extra_head=""):
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>{CSS}</style>
+{PIXEL}
 {extra_head}
 </head><body><div class="wrap">
 <header><a href="/"><div class="mark" aria-hidden="true">{LOGO}</div><div class="brand">Vale o Click</div></a></header>
@@ -214,6 +221,61 @@ def links_temas(atual, ativos):
     itens = [f'<a href="/{s}/">{ESC(h1)}</a>' for s, h1 in ativos if s != atual]
     itens.append('<a href="/cupons/">Cupons de hoje</a>' if atual != "cupons" else "")
     return '<div class="mais">' + "".join(itens) + "</div>"
+
+
+CSS_AD = """.ad{max-width:520px;margin:0 auto}.ad .ph{position:relative;background:#fff;border-radius:18px;overflow:hidden;aspect-ratio:1/1}
+.ad .ph img{width:100%;height:100%;object-fit:contain}.ad .aoff{position:absolute;top:12px;left:12px;right:auto;width:auto;background:var(--neon);color:var(--ink);font-weight:800;border-radius:10px;padding:6px 10px;font-size:18px}
+.ad h1{font-size:22px;margin:16px 0 6px}.ad .aloja{color:var(--muted);font-size:14px}.ad .pr{display:flex;align-items:baseline;gap:10px;margin:12px 0}
+.ad .pr b{font-family:"Bricolage Grotesque",sans-serif;font-size:40px;color:var(--neon)}.ad .pr s{color:var(--muted);font-size:17px}
+.ad ul{padding-left:20px;margin:10px 0 16px}.ad li{margin:6px 0}.ad .go{display:block;text-align:center;background:var(--neon);color:var(--ink);font-weight:800;font-size:19px;border-radius:14px;padding:17px;text-decoration:none}
+.ad .nota{color:var(--muted);font-size:13px;margin-top:10px;text-align:center}.ad .amais{margin-top:22px;text-align:center}.ad .amais a{color:var(--neon)}"""
+
+
+def paginas_anuncio(agora):
+    """Páginas de destino dos anúncios pagos: /oferta/<slug>/, uma por produto, com um botão só.
+    Lê anuncios.json (lista de {slug, titulo, preco, preco_antes, foto, link, loja, beneficios[], n, ativo}).
+    Não entram no sitemap (noindex): servem só para quem vem do anúncio."""
+    arq = os.path.join(OUT, "anuncios.json")
+    if not os.path.exists(arq):
+        return 0
+    with open(arq, encoding="utf-8") as f:
+        lista = json.load(f)
+    feitos = 0
+    for a in lista:
+        slug = re.sub(r"[^a-z0-9-]", "", str(a.get("slug", "")).lower())
+        if not slug or not link_ok(a.get("link")):
+            continue
+        p, ant = float(a.get("preco") or 0), float(a.get("preco_antes") or 0)
+        off = round((1 - p / ant) * 100) if ant > p > 0 else 0
+        shp = a.get("loja") == "shopee"
+        loja = "Shopee" if shp else "Mercado Livre"
+        foto = a.get("foto") if img_ok(a.get("foto")) else ""
+        n = int(a.get("n") or 0)
+        bens = "".join(f"<li>{ESC(b)}</li>" for b in (a.get("beneficios") or [])[:4])
+        ativo = a.get("ativo", True)
+        botao = (f'<a class="go" id="go" href="{ESC(a["link"])}" rel="noopener sponsored nofollow">Ver no {loja} →</a>' if ativo else
+                 '<p class="nota">Esta oferta acabou. <a href="/">Veja as ofertas de hoje</a>.</p>')
+        img = f'<img src="{ESC(foto)}" alt="{ESC(str(a.get("titulo", ""))[:90])}">' if foto else ""
+        corpo = (f'<div class="ad"><div class="ph">{img}'
+                 f'{f"<span class=aoff>-{off}%</span>" if off >= 5 else ""}</div>'
+                 f'<div class="aloja">Oferta no {loja} · preço conferido em {ESC(a.get("conferido", agora))}</div>'
+                 f'<div class="pr"><b>{brl(p)}</b>{f"<s>{brl(ant)}</s>" if off >= 5 else ""}</div>'
+                 f'<ul>{bens}</ul>{botao}'
+                 f'<p class="nota">O preço pode mudar a qualquer momento: confira na loja antes de comprar.</p>'
+                 f'<div class="amais"><a href="/">Ver outras ofertas do dia</a></div></div>'
+                 f'<script>(()=>{{const A="https://pgxhfrkiitninpepppvb.supabase.co/rest/v1/rpc/voc_vitrine_hit",K="{KEY}";'
+                 f'const h=k=>{{try{{fetch(A,{{method:"POST",keepalive:true,headers:{{"Content-Type":"application/json",apikey:K,Authorization:"Bearer "+K}},body:JSON.stringify({{p_n:{n},p_kind:k}})}}).catch(()=>{{}})}}catch(_){{}}}};'
+                 f'h("visita_ad");try{{fbq("track","ViewContent",{{content_name:"{slug}",value:{p:.2f},currency:"BRL"}})}}catch(_){{}}'
+                 f'const g=document.getElementById("go");if(g)g.addEventListener("click",()=>{{h("clique_ad");try{{fbq("trackCustom","CliqueLoja",{{content_name:"{slug}"}})}}catch(_){{}}}});}})();</script>')
+        html_ = pagina(f"oferta/{slug}", str(a.get("titulo", ""))[:80], f'{str(a.get("titulo",""))[:60]} por {brl(p)} | Vale o Click',
+                       f'{a.get("titulo","")} por {brl(p)} no {loja}.', corpo, agora,
+                       f'<meta name="robots" content="noindex"><style>{CSS_AD}</style>')
+        html_ = html_.replace('<nav class="crumb">', '<nav class="crumb" hidden>', 1).replace(HIT, "", 1)  # contagem própria (visita_ad)
+        os.makedirs(os.path.join(OUT, "oferta", slug), exist_ok=True)
+        with open(os.path.join(OUT, "oferta", slug, "index.html"), "w", encoding="utf-8") as f:
+            f.write(html_)
+        feitos += 1
+    return feitos
 
 
 def main():
@@ -272,6 +334,8 @@ def main():
     with open(os.path.join(OUT, "robots.txt"), "w", encoding="utf-8") as f:
         f.write(f"User-agent: *\nAllow: /\nSitemap: {SITE}/sitemap.xml\n")
 
+    print("páginas de anúncio:", paginas_anuncio(agora))
+
     # bloco de links na página inicial
     idx = os.path.join(OUT, "index.html")
     with open(idx, encoding="utf-8") as f:
@@ -280,6 +344,8 @@ def main():
              + "".join(f'<a class="chip" style="text-decoration:none" href="/{sl}/">{ESC(h)}</a>' for sl, h in ativos)
              + '<a class="chip" style="text-decoration:none" href="/cupons/">Cupons de hoje</a></div>\n  <!--/SEO-LINKS-->')
     s2 = re.sub(r"<!--SEO-LINKS-->.*?<!--/SEO-LINKS-->", lambda m: bloco, s, flags=re.S)
+    if "<!-- Meta Pixel -->" not in s2:  # Pixel da Meta na página inicial (uma vez só)
+        s2 = s2.replace("</head>", PIXEL + "\n</head>", 1)
     if s2 != s:
         with open(idx, "w", encoding="utf-8") as f:
             f.write(s2)
